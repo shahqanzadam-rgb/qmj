@@ -1,0 +1,526 @@
+import React, { useState, useRef } from 'react';
+import { RefreshCw, Download, Monitor, CheckCircle, Copy, FileText, Sparkles, Target } from 'lucide-react';
+
+const KMZFinalGenerator = () => {
+  // Пәндер тізімі
+  const subjects = [
+    "Қазақ тілі", "Қазақ әдебиеті", "Қазақ тілі мен әдебиеті", 
+    "Орыс тілі", "Орыс әдебиеті", "Орыс тілі мен әдебиеті",
+    "Ағылшын тілі", "Математика", "Алгебра", "Геометрия", 
+    "Информатика", "Жаратылыстану", "Физика", "Химия", "Биология", 
+    "География", "Дүниежүзі тарихы", "Қазақстан тарихы", 
+    "Құқық негіздері", "Өзін-өзі тану", "Дене шынықтыру", 
+    "Көркем еңбек", "Музыка", "Бастауыш сынып", "Сауат ашу", 
+    "Оқу және тіл дамыту", "Цифрлық сауаттылық"
+  ];
+
+  // Форма деректері
+  const [formData, setFormData] = useState({
+    section: '',     
+    school: '',
+    subject: '',    
+    date: new Date().toISOString().slice(0, 10),
+    teacherName: '', 
+    grade: '',       
+    attendees: '',   
+    absentees: '',   
+    theme: '',       
+    learningObjectives: '', 
+    optionalText: '' 
+  });
+
+  // AI деректері
+  const [generatedData, setGeneratedData] = useState({
+    lessonObjective: '', 
+    values: '',
+    steps: []
+  });
+
+  const [loading, setLoading] = useState(false);
+  const [isGenerated, setIsGenerated] = useState(false);
+  const contentRef = useRef(null);
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const generateWithAI = async () => {
+    // ЕСКЕРТУ: Өз API кілтіңізді осында қойыңыз (Gemini)
+    const apiKey = ""; 
+
+    if (!formData.theme || !formData.learningObjectives) {
+      alert("Сабақ тақырыбы мен Оқу мақсаттарын жазыңыз!");
+      return;
+    }
+
+    setLoading(true);
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+    // ЖАҢАРТЫЛҒАН PROMPT: 30 жылдық тәжірибе, НЗМ әдістері, Ашық сабақ, ОМ тарату, минутпен көрсету
+    const prompt = `
+      Сіз 30 жылдық тәжірибесі бар шебер ұстаз әрі республикаға танымал мықты әдіскерсіз. Сіздің басты мақсатыңыз - оқушылардың терең ойлануын, креативтілігін дамытатын, АШЫҚ САБАҚҚА жарайтын, өте жүйелі, нақты әрі мінсіз ҮЛГІЛІ ҚМЖ жасау.
+      
+      Деректер:
+      - Пән: ${formData.subject}
+      - Тақырып: ${formData.theme}
+      - Оқу мақсаты (ОМ): ${formData.learningObjectives}
+      - Қосымша: ${formData.optionalText}
+
+      ТАЛАПТАР (Қатаң сақтау):
+
+      1. **ИКОНКАЛАР:**
+         - ТЕК қана мыналарды қой: 📖, 📝, 💡, 🎯, 📊, 🔄, 🛠, ⚖️, 🧠. Жұлдызша (*) мүлдем қолданба.
+
+      2. **ОҚУ МАҚСАТЫНА САЙ ӘДІС-ТӘСІЛДЕР ЖӘНЕ ОМ ТАРАТЫП ЖАЗУ:**
+         - Оқу мақсатының (ОМ) деңгейіне қарай әртүрлі инновациялық, креативті әдіс-тәсілдерді ("ПОПС формуласы", "Фишбоун", "Алты ойлау қалпағы", "Дебат", "Венн диаграммасы", "SWOT талдау") қолданыңыз.
+         - **ҚАТАҢ ТАЛАП:** Тапсырмалардың 🎯 <b>ОМ:</b> бөлігінде ОМ коды ғана емес, оның толық мәтіні (мағынасы) ТАРАТЫЛЫП жазылуы тиіс (Мысалы: 5.1.1.1 - Мәтіндегі негізгі ойды анықтау...).
+         - "Сабақ мақсаты" бөлігінде код жазылмайды, тек нақты мәтін қалдырылады.
+
+      3. **УАҚЫТ ЖӘНЕ КЕЗЕҢДЕР (ТЕК МИНУТПЕН):**
+         - "Сабақ кезеңі / Уақыт" бағанында (JSON ішіндегі "stage") ТЕК ҚАНА минут жазылсын! (Мысалы: "5 мин", "10 мин", "15 мин" деп қана жазыңыз. "Сабақтың басы", "Сабақтың ортасы" деген сөздерді АЛЫП ТАСТАҢЫЗ).
+         - Жалпы сабақ 45 минут: Басы (5 мин: Ұйымдастыру + Қызығушылықты ояту), Ортасы (35 мин: Кемінде 4 креативті тапсырма), Соңы (5 мин: Рефлексия).
+
+      4. **ПЕДАГОГТІҢ ӘРЕКЕТІ (Анық, Жүйелі, Нақты құрылым):**
+         - Тапсырмалар өте анық, жүйелі және оқушыға түсінікті етіп нақты құрылуы тиіс. Бұл үлгілі сабақ.
+         - Әр тапсырма <b>Жеке жұмыс:</b>, <b>Жұптық жұмыс:</b> немесе <b>Топтық жұмыс:</b> деп басталуы керек.
+         - Әрбір тапсырма үшін "Педагогтің әрекеті" бағанында мына тармақтарды қатаң сақтаңыз (<br/> тегімен бөліңіз):
+            💡 <b>Тапсырма:</b> [Тапсырма мазмұны. Креативті, терең ойлауға бағытталған, нақты әрі жүйелі болуы шарт]
+            🛠 <b>Әдіс-тәсіл:</b> [Қолданылатын әдіс-тәсіл атауы]
+            🎯 <b>ОМ:</b> [ОМ коды және оның ТОЛЫҚ таратылған мәтіні]
+            ⚖️ <b>Саралау:</b> [Тапсырма қалай сараланады]
+            🧠 <b>ФС:</b> [Функционалдық сауаттылық түрі]
+
+      5. **ОҚУШЫНЫҢ ӘРЕКЕТІ ЖӘНЕ ЫҚТИМАЛ ЖАУАПТАР (ҚАТАҢ ТАЛАП: БАРЛЫҚ ЖАУАП КЕСТЕМЕН БЕРІЛСІН):**
+         - Оқушының әрекеті мен жауаптары өте жүйелі, нақты, терең талдаулармен, аргументтермен дәлелденіп жазылуы қажет. 
+         - **БАРЛЫҚ ЖАУАПТАР МІНДЕТТІ ТҮРДЕ КЕСТЕМЕН БЕРІЛСІН!** Оқушы әрекеті бағанындағы жауаптар (ПОПС формуласы, Венн диаграммасы, салыстыру, дебат жауаптары, талдаулар) жай мәтінмен емес, ТОЛЫҚТАЙ түрлі-түсті, заманауи HTML кестелердің ішінде құрылымдалып ұсынылуы шарт. 
+         - Кесте стиліне мысал: <table style="width:100%; border-collapse:collapse; border:2px solid #3b82f6; margin:8px 0; font-size:10pt; box-shadow: 0 2px 4px rgba(0,0,0,0.05);"><tr style="background-color:#eff6ff; color:#1e3a8a; font-weight:bold; text-align:center;"><td style="padding:6px; border:1px solid #bfdbfe;">Тапсырма / Аспект</td><td style="padding:6px; border:1px solid #bfdbfe;">Оқушының толық, жүйелі жауабы</td></tr><tr><td style="padding:6px; border:1px solid #bfdbfe;">...</td><td style="padding:6px; border:1px solid #bfdbfe;">...</td></tr></table>
+
+      6. **БАҒАЛАУ (БАЛЛСЫЗ ДЕСКРИПТОР):**
+         - ӘРБІР тапсырмада МІНДЕТТІ ТҮРДЕ бағалау болуы қажет!
+         - 📊 <b>Дескриптор:</b> деп бастап, нақты қадамдық критерийлерді тізіп жазыңыз. ЕШҚАНДАЙ БАЛЛ (ұпай, цифр) ЖАЗЫЛМАЙДЫ.
+         - Оған қоса формативті бағалау ("Екі жұлдыз, бір тілек", "Бағдаршам", "Бас бармақ", "Мадақтау сэндвичі") әдісін көрсетіңіз.
+
+      Жауапты JSON форматында қайтар (үш кезеңді де қамтыңыз):
+      {
+        "lessonObjective": "...",
+        "values": "...",
+        "steps": [
+          {
+            "stage": "5 мин",
+            "teacherAction": "<b>Ұйымдастыру кезеңі:</b> ... <br/><br/> <b>Қызығушылықты ояту (Ой қорыту):</b> ...",
+            "studentAction": "...",
+            "assessment": "...",
+            "resource": "Оқулық, интерактивті тақта" 
+          },
+          {
+            "stage": "10 мин",
+            "teacherAction": "<b>Топтық жұмыс:</b><br/>💡 <b>Тапсырма:</b> ...<br/>🛠 <b>Әдіс-тәсіл:</b> ...<br/>🎯 <b>ОМ:</b> ... [код + таратылған мәтіні]<br/>⚖️ <b>Саралау:</b> ...<br/>🧠 <b>ФС:</b> ...",
+            "studentAction": "...",
+            "assessment": "...",
+            "resource": "Үлестірме материалдар, флипчарт"
+          },
+          {
+            "stage": "5 мин",
+            "teacherAction": "<b>Рефлексия мен кері байланыс:</b> ...",
+            "studentAction": "...",
+            "assessment": "...",
+            "resource": "Стикерлер"
+          }
+        ]
+      }
+    `;
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: "application/json" }
+        })
+      });
+
+      if (!response.ok) throw new Error("Сервер қатесі");
+
+      const data = await response.json();
+      let text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+
+      if (!text) throw new Error("Жауап бос");
+
+      const startIndex = text.indexOf('{');
+      const endIndex = text.lastIndexOf('}');
+      if (startIndex !== -1 && endIndex !== -1) {
+          text = text.substring(startIndex, endIndex + 1);
+      }
+      
+      text = text.replace(/\*\*/g, '').replace(/\*/g, '');
+
+      const parsedData = JSON.parse(text);
+
+      setGeneratedData({
+        lessonObjective: parsedData.lessonObjective || '',
+        values: parsedData.values || '',
+        steps: parsedData.steps || []
+      });
+
+      setIsGenerated(true);
+    } catch (err) {
+      console.error(err);
+      alert("Қате: " + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const copyToClipboard = () => {
+    if (!contentRef.current) return;
+    const range = document.createRange();
+    range.selectNode(contentRef.current);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    
+    try {
+      document.execCommand('copy');
+      alert("Көшірілді! Word парағына барып 'Вставить' (Ctrl+V) жасаңыз.");
+    } catch (err) {
+      alert("Көшіру сәтсіз болды.");
+    }
+    window.getSelection().removeAllRanges();
+  };
+
+  const exportToWord = () => {
+    if (!isGenerated) return;
+
+    const preHtml = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+    <head><meta charset='utf-8'><title>ҚМЖ</title>
+    <style>
+      @page { size: landscape; margin: 1.0cm; }
+      body { font-family: 'Times New Roman', serif; font-size: 11pt; }
+      table { 
+        border-collapse: collapse; 
+        width: 100%; 
+      }
+      .bold { font-weight: bold; }
+      .center { text-align: center; }
+    </style>
+    </head><body>`;
+    
+    const content = contentRef.current.innerHTML;
+
+    const blob = new Blob(['\ufeff', preHtml + content + '</body></html>'], { type: 'application/msword' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `ҚМЖ_${formData.theme.replace(/\s/g, '_')}.doc`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // Сыртқы кестелер үшін ақ-қара біркелкі дизайн
+  const tableStyle = {
+    width: '100%',
+    borderCollapse: 'collapse',
+    border: '1.5px solid #000',
+    marginBottom: '15px',
+    fontSize: '11pt',
+    fontFamily: '"Times New Roman", serif',
+    backgroundColor: '#fff'
+  };
+
+  const cellStyle = {
+    border: '1px solid #000',
+    padding: '8px',
+    verticalAlign: 'top'
+  };
+
+  const labelCellStyle = {
+    ...cellStyle,
+    backgroundColor: '#f8fafc',
+    fontWeight: 'bold',
+    color: '#000'
+  };
+
+  const headerCellStyle = {
+    ...cellStyle,
+    backgroundColor: '#e2e8f0',
+    color: '#000',
+    fontWeight: 'bold',
+    textAlign: 'center',
+    verticalAlign: 'middle',
+    fontSize: '12pt'
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-100 p-4 font-sans text-gray-800">
+      <div className="max-w-7xl mx-auto bg-white shadow-2xl rounded-2xl overflow-hidden border border-gray-200">
+        
+        <header className="bg-gradient-to-r from-indigo-700 to-blue-600 p-6 text-white text-center shadow-md">
+            <h1 className="text-3xl font-bold flex items-center justify-center gap-3">
+              <Target className="h-8 w-8 text-blue-200" />
+              Толыққанды ҚМЖ Генераторы (НЗМ)
+            </h1>
+            <p className="text-blue-100 mt-2 font-medium">Үлгілі ашық сабақ • ОМ таратылған • ФС • Ішкі түрлі-түсті кестелер</p>
+        </header>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 h-full">
+          
+          {/* Сол жақ: Енгізу */}
+          <div className="p-6 bg-white border-r border-gray-200 space-y-4 overflow-y-auto lg:h-[850px] shadow-[inset_-10px_0_15px_-10px_rgba(0,0,0,0.05)]">
+            <div className="space-y-3 pt-2">
+                <div className="grid grid-cols-2 gap-2">
+                     <div>
+                        <label className="text-xs font-bold text-gray-600 uppercase tracking-wide">Бөлім атауы</label>
+                        <input name="section" className="input-teal" onChange={handleInputChange} />
+                     </div>
+                     <div>
+                        <label className="text-xs font-bold text-gray-600 uppercase tracking-wide">Мектеп</label>
+                        <input name="school" className="input-teal" onChange={handleInputChange} />
+                     </div>
+                </div>
+
+                <div>
+                    <label className="text-xs font-bold text-gray-600 uppercase tracking-wide">Пәні</label>
+                    <select 
+                        name="subject" 
+                        className="input-teal w-full bg-white" 
+                        onChange={handleInputChange}
+                        value={formData.subject}
+                    >
+                        <option value="">Таңдаңыз...</option>
+                        {subjects.map((subj, idx) => (
+                            <option key={idx} value={subj}>{subj}</option>
+                        ))}
+                    </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                     <div>
+                        <label className="text-xs font-bold text-gray-600 uppercase tracking-wide">Күні</label>
+                        <input type="date" name="date" value={formData.date} className="input-teal" onChange={handleInputChange} />
+                     </div>
+                     <div>
+                        <label className="text-xs font-bold text-gray-600 uppercase tracking-wide">Мұғалімнің аты-жөні</label>
+                        <input name="teacherName" className="input-teal" onChange={handleInputChange} />
+                     </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 bg-indigo-50 p-3 rounded-lg border border-indigo-100 shadow-sm">
+                     <div>
+                        <label className="text-[10px] font-bold text-indigo-800 uppercase">Сынып</label>
+                        <input name="grade" className="input-teal" onChange={handleInputChange} />
+                     </div>
+                     <div>
+                        <label className="text-[10px] font-bold text-indigo-800 uppercase">Қатысқандар</label>
+                        <input name="attendees" className="input-teal" onChange={handleInputChange} />
+                     </div>
+                     <div>
+                        <label className="text-[10px] font-bold text-indigo-800 uppercase">Қатыспағандар</label>
+                        <input name="absentees" className="input-teal" onChange={handleInputChange} />
+                     </div>
+                </div>
+
+                <div>
+                    <label className="text-xs font-bold text-gray-600 uppercase tracking-wide">Сабақтың тақырыбы</label>
+                    <input name="theme" className="input-teal bg-blue-50 border-blue-300 shadow-sm" onChange={handleInputChange} />
+                </div>
+
+                <div>
+                    <label className="text-xs font-bold text-gray-600 uppercase tracking-wide">Оқу бағдарламасына сәйкес оқыту мақсаттары</label>
+                    <textarea name="learningObjectives" className="input-teal h-20 shadow-sm" onChange={handleInputChange}></textarea>
+                </div>
+                
+                <div className="bg-amber-50 p-3 rounded-lg border border-amber-200 flex gap-3 items-start shadow-sm">
+                    <CheckCircle className="text-amber-600 shrink-0 mt-0.5" size={20} />
+                    <p className="text-xs text-amber-900 leading-relaxed">
+                        Дескрипторлар <b>баллсыз</b> жасалады. ОМ коды <b>таратылып</b> жазылады. Оқушы жауаптары <b>түрлі-түсті кестелермен</b> шығады.
+                    </p>
+                </div>
+
+                <div>
+                    <label className="text-xs font-bold text-gray-600 uppercase tracking-wide">Қосымша нұсқау (AI үшін) / Мәтін немесе үзінділер:</label>
+                    <textarea 
+                        name="optionalText" 
+                        className="input-teal min-h-[120px] text-sm mt-1" 
+                        rows="4"
+                        placeholder="Сабаққа қатысты қосымша ақпарат, мәтіннен немесе шығармалардан үзінділерді осында енгізіңіз..." 
+                        onChange={handleInputChange}
+                    ></textarea>
+                </div>
+            </div>
+
+            <button 
+                onClick={generateWithAI}
+                disabled={loading}
+                className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold py-3.5 px-4 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg disabled:opacity-70 mt-4"
+            >
+                {loading ? <RefreshCw className="animate-spin" /> : <Sparkles />}
+                {loading ? "Кәсіби ҚМЖ жасалуда..." : "ҚМЖ Генерациялау"}
+            </button>
+          </div>
+
+          {/* Оң жақ: Нәтиже */}
+          <div className="lg:col-span-2 p-6 bg-slate-50 flex flex-col h-full">
+            <div className="flex justify-between items-center mb-4 bg-white p-3 rounded-lg shadow-sm border border-gray-200">
+                <h2 className="text-lg font-bold text-indigo-900 flex items-center gap-2">
+                    <Monitor size={20} className="text-indigo-500"/> Алдын ала көру
+                </h2>
+                {isGenerated && (
+                   <div className="flex gap-2">
+                        <button onClick={copyToClipboard} className="bg-indigo-100 hover:bg-indigo-200 text-indigo-700 px-4 py-2 rounded-lg flex items-center gap-2 shadow-sm transition font-semibold text-sm">
+                            <Copy size={16} /> Көшіру
+                        </button>
+                        <button onClick={exportToWord} className="bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg flex items-center gap-2 shadow-sm transition font-semibold text-sm">
+                            <Download size={16} /> .doc Жүктеу
+                        </button>
+                   </div>
+                )}
+            </div>
+
+            <div className="flex-grow overflow-y-auto custom-scrollbar bg-white shadow-md rounded-lg p-8 max-h-[760px] border border-gray-200">
+                {!isGenerated && !loading && (
+                    <div className="flex flex-col items-center justify-center h-full text-slate-400">
+                        <FileText className="h-20 w-20 mb-4 opacity-20 text-indigo-400" />
+                        <p className="text-lg font-medium">Жоспар осында пайда болады</p>
+                    </div>
+                )}
+
+                {loading && (
+                     <div className="space-y-4 animate-pulse">
+                        <div className="h-8 bg-indigo-100 rounded w-1/2 mx-auto mb-6"></div>
+                        <div className="h-48 bg-slate-100 rounded"></div>
+                        <div className="h-12 bg-indigo-200 rounded mt-6"></div>
+                        <div className="h-64 bg-slate-100 rounded mt-2"></div>
+                    </div>
+                )}
+
+                {isGenerated && (
+                    <div className="font-serif text-[11pt] w-full" ref={contentRef}>
+                         <h2 className="text-center font-bold text-xl mb-6" style={{fontFamily: '"Times New Roman", serif', color: '#000'}}>
+                            Қысқа мерзімді (сабақ) жоспар
+                         </h2>
+                         
+                         {/* Бірінші кесте - Ақпарат */}
+                         <table border="1" cellPadding="5" cellSpacing="0" style={tableStyle}>
+                            <tbody>
+                                <tr>
+                                    <td style={labelCellStyle}>Бөлім:</td>
+                                    <td style={cellStyle}>{formData.section}</td>
+                                    <td style={labelCellStyle}>Мектеп:</td>
+                                    <td style={cellStyle}>{formData.school}</td>
+                                </tr>
+                                <tr>
+                                    <td style={labelCellStyle}>Пәні:</td>
+                                    <td style={cellStyle}>{formData.subject}</td>
+                                    <td style={labelCellStyle}>Мұғалім:</td>
+                                    <td style={cellStyle}>{formData.teacherName}</td>
+                                </tr>
+                                <tr>
+                                    <td style={labelCellStyle}>Күні:</td>
+                                    <td style={cellStyle} colSpan="3">{formData.date}</td>
+                                </tr>
+                                <tr>
+                                    <td style={{...labelCellStyle, width:'25%'}}>Сынып: <span style={{fontWeight:'normal'}}>{formData.grade}</span></td>
+                                    <td style={{...labelCellStyle, width:'35%'}} colSpan="2">Қатысқандар: <span style={{fontWeight:'normal'}}>{formData.attendees}</span></td>
+                                    <td style={{...labelCellStyle, width:'40%'}}>Қатыспағандар: <span style={{fontWeight:'normal'}}>{formData.absentees}</span></td>
+                                </tr>
+                                <tr>
+                                    <td style={labelCellStyle}>Тақырып:</td>
+                                    <td style={{...cellStyle, fontWeight: 'bold', color: '#000', backgroundColor: '#f8fafc'}} colSpan="3">
+                                        {formData.theme}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td style={labelCellStyle}>Оқу мақсаты:</td>
+                                    <td style={{...cellStyle, backgroundColor: '#f8fafc'}} colSpan="3">{formData.learningObjectives}</td>
+                                </tr>
+                                <tr>
+                                    <td style={labelCellStyle}>Сабақ мақсаты:</td>
+                                    <td style={cellStyle} colSpan="3">
+                                        {generatedData.lessonObjective}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td style={labelCellStyle}>Құндылықтар:</td>
+                                    <td style={cellStyle} colSpan="3">{generatedData.values}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        {/* Сабақтың барысы тақырыбы */}
+                        <div style={{
+                            textAlign: 'center', 
+                            fontWeight: 'bold', 
+                            padding: '8px', 
+                            marginTop: '25px',
+                            marginBottom: '15px', 
+                            border: '1.5px solid #000',
+                            backgroundColor: '#e2e8f0',
+                            color: '#000',
+                            textTransform: 'uppercase',
+                            letterSpacing: '1px'
+                        }}>
+                            Сабақтың барысы
+                        </div>
+
+                        {/* Екінші кесте - Барыс */}
+                        <table border="1" cellPadding="5" cellSpacing="0" style={tableStyle}>
+                             <thead>
+                                <tr>
+                                    <th style={{...headerCellStyle, width: '10%'}}>Уақыт</th>
+                                    <th style={{...headerCellStyle, width: '34%'}}>Педагогтің әрекеті</th>
+                                    <th style={{...headerCellStyle, width: '36%'}}>Оқушының әрекеті<br/><span style={{fontSize:'10pt', fontWeight:'normal'}}>(Ықтимал жауаптар)</span></th>
+                                    <th style={{...headerCellStyle, width: '12%'}}>Бағалау</th>
+                                    <th style={{...headerCellStyle, width: '8%'}}>Ресурс</th>
+                                </tr>
+                             </thead>
+                             <tbody>
+                                {generatedData.steps.map((step, idx) => (
+                                    <tr key={idx} style={{ backgroundColor: '#ffffff' }}>
+                                        <td style={{...cellStyle, textAlign: 'center', verticalAlign: 'middle', fontWeight: 'bold', backgroundColor: '#f8fafc', color: '#000'}}>
+                                            {step.stage}
+                                        </td>
+                                        
+                                        <td style={{...cellStyle, lineHeight: '1.4'}} dangerouslySetInnerHTML={{ __html: step.teacherAction.replace(/\n/g, '<br/>') }} />
+                                        
+                                        <td style={{...cellStyle, lineHeight: '1.4'}} dangerouslySetInnerHTML={{ __html: step.studentAction.replace(/\n/g, '<br/>') }} />
+                                        
+                                        <td style={{...cellStyle, fontSize: '10.5pt', lineHeight: '1.4'}} dangerouslySetInnerHTML={{ __html: step.assessment ? step.assessment.replace(/\n/g, '<br/>') : '' }}></td>
+                                        
+                                        <td style={{...cellStyle, textAlign: 'center', fontSize: '10pt', color: '#000', fontStyle: 'normal'}}>{step.resource}</td>
+                                    </tr>
+                                ))}
+                             </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+          </div>
+        </div>
+      </div>
+      <style>{`
+        .input-teal {
+          width: 100%;
+          padding: 10px;
+          border: 1px solid #cbd5e1;
+          border-radius: 8px;
+          outline: none;
+          transition: all 0.2s;
+          font-size: 0.95rem;
+          color: #334155;
+        }
+        .input-teal:focus {
+          border-color: #4f46e5;
+          box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+        }
+        .custom-scrollbar::-webkit-scrollbar { width: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; border: 2px solid white; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+      `}</style>
+    </div>
+  );
+};
+
+export default KMZFinalGenerator;
